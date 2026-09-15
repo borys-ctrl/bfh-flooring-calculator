@@ -76,6 +76,7 @@ window.bfhSubmit=function(f){
     name:f.name.value, phone:f.phone.value, email:f.email.value,
     address:f.address.value||'', preferredDate:f.preferredDate.value||'',
     preferredTime:f.preferredTime.value||'', message:f.message.value||'', flooringType:f.material.value||'', material:f.material.value||'', squareFeet:f.squareFeet.value||'', sqft:f.squareFeet.value||'', measurementDate:f.preferredDate.value||'',
+    stageReached:f.stageReached.value||'', contactType:f.contactType.value||'', install:f.needsInstallQuote.value||'',
     source:f.dataset.source, ts:new Date().toISOString()
   };
   var body=Object.keys(data).map(function(k){return encodeURIComponent(k)+'='+encodeURIComponent(data[k]);}).join('&');
@@ -100,7 +101,7 @@ window.bfhSubmit=function(f){
   var G=function(id){return document.getElementById(id);};
   var stageEl=G('wicStage');
   var data={};
-  // helper to re-send cumulative data to webhook via the existing bfhSubmit (reuses same Zoho flow)
+  // fills the hidden form fields with what we have so far (no request is sent here)
   function save(stageNum){
     G('f_name').value=(data.first||'')+(data.last?(' '+data.last):'');
     G('f_phone').value=data.phone||'';
@@ -120,10 +121,20 @@ window.bfhSubmit=function(f){
     if(data.install)parts.push('Wants install quote: '+data.install);
     if(data.date||data.time)parts.push('Preferred: '+(data.date||'')+' '+(data.time||''));
     G('f_message').value='Walk-in consultation. '+parts.join('. ');
+  }
+  // ONE request per customer. Sent at Finish, or on reset/idle if the customer stopped part-way.
+  function send(){
+    if(data._sent)return;
+    if(!data.email&&!data.phone)return;
+    data._sent=true;
     var f=G('wicForm');
     try{delete f.dataset.sent;}catch(e){}
     f.removeAttribute('data-sent');
     try{ bfhSubmit(f); }catch(e){}
+  }
+  function flushAndClear(){
+    if(!data._sent&&(data.email||data.phone)){send();}
+    data={};
   }
   function prog(n){G('p1').className=n>=1?'on':'';G('p2').className=n>=2?'on':'';G('p3').className=n>=3?'on':'';}
 
@@ -209,7 +220,7 @@ window.bfhSubmit=function(f){
     else if(data.install==='No'){selInst(false);}
     G('b_finish').onclick=function(){
       if(data.install==='Yes'){data.address=(G('i_addr')||{}).value||'';data.date=(G('i_date')||{}).value||'';data.time=(G('i_time')||{}).value||'';}
-      save(3);done();
+      save(3);send();done();
     };
     G('b_back3').onclick=function(){stage2();};
   }
@@ -218,10 +229,10 @@ window.bfhSubmit=function(f){
     prog(3);
     document.querySelector('.wic-prog').style.display='none';
     stageEl.innerHTML='<div class="wic-done"><div class="chk">\u2705</div><h2>You\'re all checked in!</h2><p>Thanks'+(data.first?(', '+data.first):'')+'. Someone from our team will be right with you. Aloha!</p><button class="wic-btn alt" id="b_restart" style="margin-top:18px">Start over for next customer</button></div>';
-    G('b_restart').onclick=function(){data={};G('wicForm').reset();document.querySelector('.wic-prog').style.display='';stage1();};
+    G('b_restart').onclick=function(){flushAndClear();G('wicForm').reset();document.querySelector('.wic-prog').style.display='';stage1();};
   }
 
-  var rb=document.getElementById("wicReset");if(rb){rb.onclick=function(){data={};try{document.getElementById("wicForm").reset();}catch(e){}var p=document.querySelector(".wic-prog");if(p)p.style.display="";stage1();};}var idleT;function resetIdle(){clearTimeout(idleT);idleT=setTimeout(function(){data={};try{document.getElementById("wicForm").reset();}catch(e){}var p=document.querySelector(".wic-prog");if(p)p.style.display="";stage1();},180000);}document.addEventListener("click",resetIdle,true);document.addEventListener("input",resetIdle,true);resetIdle();stage1();})();
+  var rb=document.getElementById("wicReset");if(rb){rb.onclick=function(){flushAndClear();try{document.getElementById("wicForm").reset();}catch(e){}var p=document.querySelector(".wic-prog");if(p)p.style.display="";stage1();};}var idleT;function resetIdle(){clearTimeout(idleT);idleT=setTimeout(function(){flushAndClear();try{document.getElementById("wicForm").reset();}catch(e){}var p=document.querySelector(".wic-prog");if(p)p.style.display="";stage1();},180000);}document.addEventListener("click",resetIdle,true);document.addEventListener("input",resetIdle,true);resetIdle();stage1();})();
 </script>
 <script>
 (function(){
